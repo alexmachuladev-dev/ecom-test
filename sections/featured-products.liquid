@@ -1,0 +1,230 @@
+{{ 'section-featured-products.css' | asset_url | stylesheet_tag }}
+<script src="{{ 'section-featured-products.js' | asset_url }}" defer="defer"></script>
+
+{%- style -%}
+  .section-{{ section.id }}-padding {
+    padding-top: {{ section.settings.padding_top | times: 0.75 | round: 0 }}px;
+    padding-bottom: {{ section.settings.padding_bottom | times: 0.75 | round: 0 }}px;
+  }
+
+  @media screen and (min-width: 750px) {
+    .section-{{ section.id }}-padding {
+      padding-top: {{ section.settings.padding_top }}px;
+      padding-bottom: {{ section.settings.padding_bottom }}px;
+    }
+  }
+{%- endstyle -%}
+
+{%- liquid
+  assign fallback_products = section.settings.fallback_products
+  assign fallback_limit = section.settings.fallback_limit
+  assign has_fallback_products = false
+  if fallback_products.size > 0
+    assign has_fallback_products = true
+  endif
+-%}
+
+<div class="color-{{ section.settings.color_scheme }} gradient">
+  <div class="featured-products page-width section-{{ section.id }}-padding">
+    <div class="featured-products__header">
+      <div class="featured-products__heading-group">
+        {%- if section.settings.heading != blank -%}
+          <h2 class="featured-products__heading {{ section.settings.heading_size }}">{{ section.settings.heading }}</h2>
+        {%- endif -%}
+        {%- if section.settings.description != blank -%}
+          <div class="featured-products__description rte">{{ section.settings.description }}</div>
+        {%- endif -%}
+      </div>
+      <div class="featured-products__nav" data-featured-products-nav hidden>
+        <button
+          type="button"
+          class="featured-products__nav-button featured-products__nav-button--prev"
+          data-featured-products-prev
+          aria-label="{{ 'general.slider.previous_slide' | t }}"
+          aria-controls="FeaturedProductsList-{{ section.id }}"
+        >
+          {% render 'icon-caret' %}
+        </button>
+        <button
+          type="button"
+          class="featured-products__nav-button featured-products__nav-button--next"
+          data-featured-products-next
+          aria-label="{{ 'general.slider.next_slide' | t }}"
+          aria-controls="FeaturedProductsList-{{ section.id }}"
+        >
+          {% render 'icon-caret' %}
+        </button>
+      </div>
+    </div>
+
+    <featured-products-slider
+      class="featured-products__slider"
+      data-featured-products-slider
+      data-section-id="{{ section.id }}"
+      data-product-id="{{ product.id }}"
+      data-recommendations-url="{{ routes.product_recommendations_url }}"
+      data-recommendations-limit="{{ section.settings.recommendations_limit }}"
+      data-save-badge-style="{{ section.settings.save_badge_style }}"
+      data-money-format="{{ shop.money_format | escape }}"
+      data-save-amount-label="{{ 'featured_products.card.save_amount' | t: amount: '__AMOUNT__' | escape }}"
+      data-save-percentage-label="{{ 'featured_products.card.save_percentage' | t: percentage: '__PERCENTAGE__' | escape }}"
+    >
+      <ul
+        id="FeaturedProductsList-{{ section.id }}"
+        class="featured-products__list"
+        data-featured-products-list
+        role="list"
+        aria-label="{{ 'general.slider.name' | t }}"
+      >
+        {%- if has_fallback_products -%}
+          {%- for fallback_product in fallback_products limit: fallback_limit -%}
+            <li class="featured-products__item" data-featured-products-item>
+              {% render 'card-product-featured',
+                product: fallback_product,
+                save_badge_style: section.settings.save_badge_style,
+                section_id: section.id
+              %}
+            </li>
+          {%- endfor -%}
+        {%- elsif request.design_mode -%}
+          {%- for i in (1..4) -%}
+            <li class="featured-products__item" data-featured-products-item>
+              {% render 'card-product-featured' %}
+            </li>
+          {%- endfor -%}
+        {%- endif -%}
+      </ul>
+
+      <template data-featured-products-card-template>
+        <li class="featured-products__item" data-featured-products-item>
+          {% render 'card-product-featured', is_template: true %}
+        </li>
+      </template>
+    </featured-products-slider>
+  </div>
+</div>
+
+{% schema %}
+{
+  "name": "Featured products",
+  "tag": "section",
+  "class": "section",
+  "disabled_on": {
+    "groups": ["header", "footer"]
+  },
+  "settings": [
+    {
+      "type": "inline_richtext",
+      "id": "heading",
+      "default": "Featured products",
+      "label": "Heading"
+    },
+    {
+      "type": "select",
+      "id": "heading_size",
+      "options": [
+        { "value": "h2", "label": "Small" },
+        { "value": "h1", "label": "Medium" },
+        { "value": "h0", "label": "Large" }
+      ],
+      "default": "h1",
+      "label": "Heading size"
+    },
+    {
+      "type": "richtext",
+      "id": "description",
+      "label": "Description",
+      "default": "<p>Lorem ipsum odor amet, consectetuer adipiscing elit.</p>"
+    },
+    {
+      "type": "select",
+      "id": "color_scheme",
+      "options": [
+        { "value": "accent-1", "label": "Accent 1" },
+        { "value": "accent-2", "label": "Accent 2" },
+        { "value": "background-1", "label": "Background 1" },
+        { "value": "background-2", "label": "Background 2" },
+        { "value": "inverse", "label": "Inverse" }
+      ],
+      "default": "background-1",
+      "label": "Color scheme"
+    },
+    {
+      "type": "header",
+      "content": "Recommendations"
+    },
+    {
+      "type": "range",
+      "id": "recommendations_limit",
+      "min": 4,
+      "max": 12,
+      "step": 1,
+      "default": 8,
+      "label": "Maximum recommended products",
+      "info": "Fetched from the Shopify Product Recommendations API for the current product."
+    },
+    {
+      "type": "select",
+      "id": "save_badge_style",
+      "options": [
+        { "value": "amount", "label": "Amount saved (Save $20)" },
+        { "value": "percentage", "label": "Percentage off (Save 20%)" }
+      ],
+      "default": "amount",
+      "label": "Sale badge style"
+    },
+    {
+      "type": "header",
+      "content": "Fallback products"
+    },
+    {
+      "type": "paragraph",
+      "content": "Shown when there are no recommendations for the current product, or when this section is placed on a page without a product (e.g. home page)."
+    },
+    {
+      "type": "product_list",
+      "id": "fallback_products",
+      "label": "Fallback products",
+      "limit": 12
+    },
+    {
+      "type": "range",
+      "id": "fallback_limit",
+      "min": 4,
+      "max": 12,
+      "step": 1,
+      "default": 8,
+      "label": "Maximum fallback products shown"
+    },
+    {
+      "type": "header",
+      "content": "Section padding"
+    },
+    {
+      "type": "range",
+      "id": "padding_top",
+      "min": 0,
+      "max": 100,
+      "step": 4,
+      "unit": "px",
+      "label": "Padding top",
+      "default": 36
+    },
+    {
+      "type": "range",
+      "id": "padding_bottom",
+      "min": 0,
+      "max": 100,
+      "step": 4,
+      "unit": "px",
+      "label": "Padding bottom",
+      "default": 36
+    }
+  ],
+  "presets": [
+    {
+      "name": "Featured products"
+    }
+  ]
+}
+{% endschema %}

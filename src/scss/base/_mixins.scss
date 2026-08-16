@@ -1,0 +1,72 @@
+@use 'variables' as *;
+
+// media queries
+@mixin mobile-small { // mobile small
+    @media screen and (max-width: #{$screen-xxs-max}) {
+        @content;
+    }
+}
+
+@mixin mobile-xs { // mobile xs
+    @media screen and (max-width: #{$screen-xs-max}) {
+        @content;
+    }
+}
+
+@mixin mobile { // mobile
+    @media screen and (max-width: #{$screen-sm-max}) {
+        @content;
+    }
+}
+ 
+@mixin tablet-p { // tablet portrait
+    @media screen and (min-width: #{$screen-sm-min}) {
+        @content;
+    }
+}
+
+@mixin tablet-p-to-mobile { // tablet portrait to mobile
+    @media screen and (max-width: #{$screen-md-max}) {
+        @content;
+    }
+}
+
+@mixin tablet-l { // tablet landscape
+    @media screen and (min-width: #{$screen-md-min}) {
+        @content;
+    }
+}
+
+@mixin tablet-l-to-mobile { // tablet landscape to mobile
+    @media screen and (max-width: #{$screen-lg-max}) {
+        @content;
+    }
+}
+
+@mixin laptop { // laptop
+    @media screen and (min-width: #{$screen-lg-min}) {
+        @content;
+    }
+}
+
+@mixin desktop { // desktop
+    @media screen and (min-width: #{$screen-xl-min}) {
+        @content;
+    }
+}
+
+@mixin desktop-xxl { // desktop xxl
+    @media screen and (min-width: #{$screen-xxl-min}) {
+        @content;
+    }
+}
+
+
+// hover
+@mixin hover {
+    @media (hover: hover) and (pointer:fine) {
+        &:hover {
+            @content;
+        }
+    }
+}

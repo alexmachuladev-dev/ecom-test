@@ -1,0 +1,45 @@
+// fonts
+$font-primary          : 'Inter', sans-serif;
+
+
+// colors
+$color-black           :  #000;
+$color-white           :  #FFF;
+$color-gray            :  #535353;
+$color-medium-gray     :  #9D9D9D;
+$color-light-gray      :  #DCDCDC;
+$color-red             :  #E41616;
+$text-color            :  $color-black;
+$outline-color         :  $color-light-gray;
+
+
+// blocks
+$mobile-gap            :  16px;
+$desktop-gap           :  80px;
+$max-content-width     :  1680px;
+
+// radius
+$small-radius          :  8px;
+$medium-radius         :  16px;
+$large-radius          :  32px;
+
+
+// transition
+$t-fast                : .15s;
+$t-normal              : .3s;
+$t-medium              : .5s;
+$t-large               : .7s;
+$cubic-bezier          : cubic-bezier(0.545, 0.045, 0.355, 1);
+
+
+// breakpoints
+$screen-xxs-max        : 390px;
+$screen-xs-max         : 430px;
+$screen-sm-max         : 767px;
+$screen-sm-min         : 768px;
+$screen-md-max         : 1023px;
+$screen-md-min         : 1024px;
+$screen-lg-max         : 1279px;
+$screen-lg-min         : 1280px;
+$screen-xl-min         : 1440px;
+$screen-xxl-min        : 1920px;
