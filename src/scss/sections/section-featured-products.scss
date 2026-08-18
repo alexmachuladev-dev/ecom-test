@@ -1,51 +1,76 @@
-@use '../base/mixins' as *;
+@use 'sass:math';
 @use '../base/variables' as *;
+@use '../base/mixins' as *;
 
-// ---------------------------------------------------------------------------
-// Section layout
-// ---------------------------------------------------------------------------
+// Local design tokens for this section only.
+$fp-media-bg           : #F5F1E6;
+$fp-badge-bg           : $color-black;
+$fp-badge-color        : $color-white;
+$fp-star-color         : #FFB400;
+$fp-skeleton-bg        : $color-light-gray;
+$fp-gap-mobile         : 12px;
+$fp-gap-desktop        : 20px;
+$fp-peek-width         : 72%; // leaves the next card partially visible on mobile
+$fp-columns            : 4;   // cards per row on desktop
 
 .featured-products {
-    --fp-columns-desktop: 4;
-    --fp-gap: 20px;
+    --fp-columns: #{$fp-columns};
+    --fp-gap: #{$fp-gap-mobile};
+    --fp-edge: 1.5rem; // matches the theme's .page-width mobile padding
+
+    font-family: $font-primary;
+    color: $text-color;
+
+    @include tablet-p {
+        --fp-gap: #{$fp-gap-desktop};
+    }
 
     &__header {
         display: flex;
-        align-items: flex-start;
+        align-items: center;
         justify-content: space-between;
-        gap: 24px;
-        margin-bottom: 24px;
-    }
-
-    &__heading-group {
-        max-width: 640px;
+        gap: 16px;
+        margin-bottom: 12px;
     }
 
     &__heading {
-        margin: 0 0 12px;
+        margin: 0;
+        font-size: 26px;
+        line-height: 1.2;
         font-weight: 700;
+        letter-spacing: -0.01em;
+
+        @include tablet-p {
+            font-size: 32px;
+        }
     }
 
     &__description {
-        margin: 0;
+        max-width: 90ch;
+        margin: 0 0 24px;
         color: $color-gray;
-        line-height: 1.5;
+
+        > * {
+            margin-top: 0;
+        }
+
+        > *:last-child {
+            margin-bottom: 0;
+        }
     }
 
-    // Nav arrows: header controls for the desktop slider. Hidden by JS when
-    // there are 4 or fewer cards, and always hidden below the mobile
-    // breakpoint since mobile relies on native swipe only (requirement 7).
+    // Navigation
     &__nav {
-        display: flex;
+        display: none;
+        flex-shrink: 0;
         gap: 8px;
-        flex: 0 0 auto;
 
         &[hidden] {
             display: none;
         }
 
-        @include mobile {
-            display: none !important;
+        @include tablet-p {
+            display: flex;
         }
     }
 
@@ -58,10 +83,19 @@
         padding: 0;
         border: 1px solid $outline-color;
         border-radius: 50%;
-        background: $color-white;
-        color: $text-color;
+        background: transparent;
+        color: currentColor;
         cursor: pointer;
-        transition: opacity $t-fast ease, border-color $t-fast ease;
+        transition: border-color $t-fast $cubic-bezier, opacity $t-fast $cubic-bezier;
+
+        @include hover {
+            border-color: currentColor;
+        }
+
+        &:disabled {
+            opacity: .35;
+            cursor: default;
+        }
 
         .icon {
             width: 10px;
@@ -75,97 +109,90 @@
         &--next .icon {
             transform: rotate(-90deg);
         }
+    }
 
-        &:disabled {
-            opacity: 0.35;
-            cursor: default;
+    // Slider
+    &__slider {
+        display: block;
+
+        // While recommendations are loading only the skeleton list is shown;
+        // the server-rendered fallback waits behind it. Both states come from
+        // Liquid, so nothing flashes before the JS runs.
+        &--loading [data-role='list'] {
+            display: none;
+        }
+    }
+
+    &__list {
+        display: flex;
+        gap: var(--fp-gap);
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scroll-snap-type: x mandatory;
+        scrollbar-width: none;
+        -ms-overflow-style: none;
+        -webkit-overflow-scrolling: touch;
+
+        &::-webkit-scrollbar {
+            display: none;
         }
 
-        @include hover {
-            &:not(:disabled) {
-                border-color: $text-color;
-            }
+        // Full-bleed on mobile so the peeking card runs to the screen edge.
+        @include mobile {
+            margin-inline: calc(var(--fp-edge) * -1);
+            padding-inline: var(--fp-edge);
+            scroll-padding-inline-start: var(--fp-edge);
+        }
+    }
+
+    &__item {
+        flex: 0 0 $fp-peek-width;
+        min-width: 0;
+        scroll-snap-align: start;
+
+        @include tablet-p {
+            flex-basis: calc((100% - (var(--fp-columns) - 1) * var(--fp-gap)) / var(--fp-columns));
         }
     }
 }
-
-// ---------------------------------------------------------------------------
-// Slider / grid
-// ---------------------------------------------------------------------------
-
-.featured-products__slider {
-    display: block;
-}
-
-.featured-products__list {
-    display: grid;
-    grid-auto-flow: column;
-    // Mobile: card takes ~80% of the viewport so the next one peeks in.
-    grid-auto-columns: 80%;
-    gap: var(--fp-gap);
-    margin: 0;
-    padding: 0 0 4px;
-    list-style: none;
-
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-
-    &::-webkit-scrollbar {
-        display: none;
-    }
-
-    @include tablet-p {
-        // Tablet: ~2 cards visible, third peeking.
-        grid-auto-columns: 42%;
-    }
-
-    @include tablet-l {
-        // Desktop: exactly 4 cards per row, no peeking; slider only kicks
-        // in (via the header arrows) once there are more than 4 items.
-        grid-auto-columns: calc((100% - (var(--fp-gap) * (var(--fp-columns-desktop) - 1))) / var(--fp-columns-desktop));
-    }
-}
-
-.featured-products__item {
-    scroll-snap-align: start;
-    min-width: 0;
-}
-
-// ---------------------------------------------------------------------------
-// Card
-// ---------------------------------------------------------------------------
 
 .card-product-featured {
     display: flex;
     flex-direction: column;
     height: 100%;
-    color: inherit;
-    text-decoration: none;
-
-    &__media-link {
-        display: block;
-        text-decoration: none;
-        color: inherit;
-    }
 
     &__media {
         position: relative;
+        display: block !important;
+        overflow: hidden;
+        border-radius: $medium-radius;
+        background-color: $fp-media-bg;
+        aspect-ratio: 1 / 1;
+        text-decoration: none;
+
+        @include hover {
+            .card-product-featured__image:not(.card-product-featured__image--placeholder) {
+                transform: scale(1.03);
+            }
+        }
     }
 
-    // Requirement 3: image is always a square, regardless of the source
-    // image's aspect ratio.
     &__image {
         display: block;
         width: 100%;
+        height: 100%;
+        // Square crop regardless of the source image's aspect ratio.
         aspect-ratio: 1 / 1;
         object-fit: cover;
-        border-radius: $medium-radius;
-        background-color: $color-light-gray;
+        transition: transform $t-normal $cubic-bezier;
 
         &--placeholder {
-            display: flex;
+            background-color: $fp-media-bg;
+            fill: $color-medium-gray;
+            object-fit: contain;
         }
     }
 
@@ -174,69 +201,65 @@
         top: 12px;
         left: 12px;
         z-index: 1;
-        padding: 6px 12px;
-        border-radius: 100px;
-        background-color: $color-black;
-        color: $color-white;
+        padding: 5px 10px;
+        border-radius: 999px;
+        background-color: $fp-badge-bg;
+        color: $fp-badge-color;
         font-size: 12px;
-        font-weight: 600;
-
-        &[hidden] {
-            display: none;
-        }
+        line-height: 1.2;
+        font-weight: 500;
+        white-space: nowrap;
     }
 
-    &__content {
+    &__info {
         display: flex;
         flex-direction: column;
         gap: 4px;
-        margin-top: 12px;
+        padding-top: 12px;
     }
 
+    // Rating
     &__rating {
         display: flex;
         align-items: center;
         gap: 6px;
-
-        &[hidden] {
-            display: none;
-        }
+        font-size: 13px;
+        line-height: 1;
     }
 
     &__stars {
         position: relative;
         display: inline-block;
-        font-size: 14px;
+        font-size: 13px;
         line-height: 1;
-        letter-spacing: 2px;
+        letter-spacing: 1px;
+        white-space: nowrap;
     }
 
     &__stars-track {
         color: $color-light-gray;
     }
 
-    &__stars-fill {
+    &__stars-value {
         position: absolute;
-        inset: 0;
-        width: var(--rating-percent, 0%);
+        top: 0;
+        left: 0;
         overflow: hidden;
-        white-space: nowrap;
-        color: #f5a623;
+        // `--fp-rating` is the rating as a percentage of the scale maximum.
+        width: var(--fp-rating, 0%);
+        color: $fp-star-color;
     }
 
-    &__rating-value {
-        font-size: 13px;
-        font-weight: 600;
-    }
-
+    &__rating-number,
     &__rating-count {
+        color: $color-gray;
         font-size: 13px;
-        color: $color-medium-gray;
     }
 
     &__title {
         margin: 0;
-        font-size: 16px;
+        font-size: 15px;
+        line-height: 1.3;
         font-weight: 600;
     }
 
@@ -251,17 +274,15 @@
 
     &__description {
         margin: 0;
+        color: $color-gray;
+        font-size: 14px;
+        line-height: 1.4;
+        // Long descriptions are already cut to one sentence server-side; this
+        // keeps the card height stable if that sentence is still long.
         overflow: hidden;
         display: -webkit-box;
-        -webkit-line-clamp: 2;
+        -webkit-line-clamp: 1;
         -webkit-box-orient: vertical;
-        color: $color-gray;
-        font-size: 13px;
-        line-height: 1.4;
-
-        &[hidden] {
-            display: none;
-        }
     }
 
     &__price {
@@ -269,26 +290,69 @@
         align-items: baseline;
         gap: 8px;
         margin-top: 4px;
+        font-size: 15px;
+        line-height: 1.3;
     }
 
     &__price-compare {
         color: $color-medium-gray;
         text-decoration: line-through;
-        font-size: 14px;
-
-        &[hidden] {
-            display: none;
-        }
     }
 
     &__price-current {
-        font-weight: 700;
-        font-size: 15px;
+        font-weight: 600;
     }
 
-    &--placeholder {
-        .card-product-featured__image--placeholder {
-            aspect-ratio: 1 / 1;
+    // Loading placeholder: same markup tree as a real card, with every text
+    // block painted as a grey bar instead of its (empty) contents.
+    &--skeleton {
+        pointer-events: none;
+
+        .card-product-featured__media {
+            background-color: $fp-skeleton-bg;
+        }
+
+        .card-product-featured__rating,
+        .card-product-featured__title,
+        .card-product-featured__description,
+        .card-product-featured__price {
+            border-radius: math.div($small-radius, 2);
+            background-color: $fp-skeleton-bg;
+
+            > * {
+                visibility: hidden;
+            }
+        }
+
+        .card-product-featured__rating {
+            width: 88px;
+            height: 13px;
+        }
+
+        .card-product-featured__title {
+            width: 70%;
+            height: 15px;
+        }
+
+        .card-product-featured__description {
+            width: 90%;
+            height: 14px;
+        }
+
+        .card-product-featured__price {
+            width: 96px;
+            height: 15px;
+        }
+
+        animation: fp-skeleton-pulse 1.2s ease-in-out infinite;
+
+        @media (prefers-reduced-motion: reduce) {
+            animation: none;
         }
     }
+}
+
+@keyframes fp-skeleton-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: .55; }
 }

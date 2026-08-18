@@ -1,107 +1,225 @@
 {{ 'section-featured-products.css' | asset_url | stylesheet_tag }}
 <script src="{{ 'section-featured-products.js' | asset_url }}" defer="defer"></script>
 
-{%- style -%}
-  .section-{{ section.id }}-padding {
-    padding-top: {{ section.settings.padding_top | times: 0.75 | round: 0 }}px;
-    padding-bottom: {{ section.settings.padding_bottom | times: 0.75 | round: 0 }}px;
-  }
-
-  @media screen and (min-width: 750px) {
-    .section-{{ section.id }}-padding {
-      padding-top: {{ section.settings.padding_top }}px;
-      padding-bottom: {{ section.settings.padding_bottom }}px;
-    }
-  }
-{%- endstyle -%}
-
 {%- liquid
+  comment
+    Product the recommendations are requested for: the merchant can pin one in
+    the Customizer (so the section also works on the home page or any other
+    template), otherwise the product of the current page is used.
+  endcomment
+  assign source_product = section.settings.recommendations_product | default: product
+  assign has_source_product = false
+  if source_product != blank and source_product.id != blank
+    assign has_source_product = true
+  endif
+
   assign fallback_products = section.settings.fallback_products
   assign fallback_limit = section.settings.fallback_limit
   assign has_fallback_products = false
   if fallback_products.size > 0
     assign has_fallback_products = true
   endif
+
+  comment
+    Data source priority, both fetched client-side by
+    src/js/section-featured-products.js — nothing product-related is rendered
+    server-side any more, so there is nothing to keep in sync with what JS
+    decides to show:
+      1. Product Recommendations API for `source_product`.
+      2. Only when that comes back empty (or there is no source product to
+         begin with): the merchant's fallback product list, fetched one by
+         one from `{product.url}.js`.
+    A skeleton is rendered server-side whenever there is something to fetch,
+    so nothing flashes before the first request settles.
+  endcomment
+  assign is_loading = false
+  if has_source_product or has_fallback_products
+    assign is_loading = true
+  endif
+
+  assign skeleton_count = section.settings.recommendations_limit | at_most: 4
 -%}
 
-<div class="color-{{ section.settings.color_scheme }} gradient">
-  <div class="featured-products page-width section-{{ section.id }}-padding">
-    <div class="featured-products__header">
-      <div class="featured-products__heading-group">
-        {%- if section.settings.heading != blank -%}
-          <h2 class="featured-products__heading {{ section.settings.heading_size }}">{{ section.settings.heading }}</h2>
-        {%- endif -%}
-        {%- if section.settings.description != blank -%}
-          <div class="featured-products__description rte">{{ section.settings.description }}</div>
-        {%- endif -%}
-      </div>
-      <div class="featured-products__nav" data-featured-products-nav hidden>
-        <button
-          type="button"
-          class="featured-products__nav-button featured-products__nav-button--prev"
-          data-featured-products-prev
-          aria-label="{{ 'general.slider.previous_slide' | t }}"
-          aria-controls="FeaturedProductsList-{{ section.id }}"
-        >
-          {% render 'icon-caret' %}
-        </button>
-        <button
-          type="button"
-          class="featured-products__nav-button featured-products__nav-button--next"
-          data-featured-products-next
-          aria-label="{{ 'general.slider.next_slide' | t }}"
-          aria-controls="FeaturedProductsList-{{ section.id }}"
-        >
-          {% render 'icon-caret' %}
-        </button>
-      </div>
-    </div>
+{%- style -%}
+  #FeaturedProducts-{{ section.id }} {
+    padding-top: {{ section.settings.padding_top | times: 0.75 | round: 0 }}px;
+    padding-bottom: {{ section.settings.padding_bottom | times: 0.75 | round: 0 }}px;
+  }
 
-    <featured-products-slider
-      class="featured-products__slider"
-      data-featured-products-slider
-      data-section-id="{{ section.id }}"
-      data-product-id="{{ product.id }}"
-      data-recommendations-url="{{ routes.product_recommendations_url }}"
-      data-recommendations-limit="{{ section.settings.recommendations_limit }}"
-      data-save-badge-style="{{ section.settings.save_badge_style }}"
-      data-money-format="{{ shop.money_format | escape }}"
-      data-save-amount-label="{{ 'featured_products.card.save_amount' | t: amount: '__AMOUNT__' | escape }}"
-      data-save-percentage-label="{{ 'featured_products.card.save_percentage' | t: percentage: '__PERCENTAGE__' | escape }}"
-    >
-      <ul
-        id="FeaturedProductsList-{{ section.id }}"
-        class="featured-products__list"
-        data-featured-products-list
-        role="list"
-        aria-label="{{ 'general.slider.name' | t }}"
+  @media screen and (min-width: 768px) {
+    #FeaturedProducts-{{ section.id }} {
+      padding-top: {{ section.settings.padding_top }}px;
+      padding-bottom: {{ section.settings.padding_bottom }}px;
+    }
+  }
+{%- endstyle -%}
+
+<div id="FeaturedProducts-{{ section.id }}" class="featured-products page-width">
+  <div class="featured-products__header">
+    {%- if section.settings.heading != blank -%}
+      <h2 class="featured-products__heading">{{ section.settings.heading }}</h2>
+    {%- endif -%}
+
+    <div class="featured-products__nav" data-role="nav" hidden>
+      <button
+        type="button"
+        class="featured-products__nav-button featured-products__nav-button--prev"
+        data-role="prev"
+        aria-controls="FeaturedProductsList-{{ section.id }}"
+        aria-label="{{ 'general.slider.previous_slide' | t }}"
       >
-        {%- if has_fallback_products -%}
-          {%- for fallback_product in fallback_products limit: fallback_limit -%}
-            <li class="featured-products__item" data-featured-products-item>
-              {% render 'card-product-featured',
-                product: fallback_product,
-                save_badge_style: section.settings.save_badge_style,
-                section_id: section.id
-              %}
-            </li>
-          {%- endfor -%}
-        {%- elsif request.design_mode -%}
-          {%- for i in (1..4) -%}
-            <li class="featured-products__item" data-featured-products-item>
-              {% render 'card-product-featured' %}
-            </li>
-          {%- endfor -%}
-        {%- endif -%}
-      </ul>
-
-      <template data-featured-products-card-template>
-        <li class="featured-products__item" data-featured-products-item>
-          {% render 'card-product-featured', is_template: true %}
-        </li>
-      </template>
-    </featured-products-slider>
+        {%- render 'icon-caret' -%}
+      </button>
+      <button
+        type="button"
+        class="featured-products__nav-button featured-products__nav-button--next"
+        data-role="next"
+        aria-controls="FeaturedProductsList-{{ section.id }}"
+        aria-label="{{ 'general.slider.next_slide' | t }}"
+      >
+        {%- render 'icon-caret' -%}
+      </button>
+    </div>
   </div>
+
+  {%- if section.settings.description != blank -%}
+    <div class="featured-products__description rte">{{ section.settings.description }}</div>
+  {%- endif -%}
+
+  <featured-products
+    class="featured-products__slider{% if is_loading %} featured-products__slider--loading{% endif %}"
+    data-product-id="{{ source_product.id }}"
+    data-recommendations-url="{{ routes.product_recommendations_url }}"
+    data-recommendations-limit="{{ section.settings.recommendations_limit }}"
+    data-save-badge-style="{{ section.settings.save_badge_style }}"
+    data-money-format="{{ shop.money_format | escape }}"
+    data-save-amount-label="{{ 'featured_products.card.save_amount' | t: amount: '[[amount]]' | escape }}"
+    data-save-percentage-label="{{ 'featured_products.card.save_percentage' | t: percentage: '[[percentage]]' | escape }}"
+    data-rating-label="{{ 'accessibility.star_reviews_info' | t: rating_value: '[[rating]]', rating_max: '[[max]]' | escape }}"
+  >
+    {%- if is_loading -%}
+      <ul class="featured-products__list" data-role="skeleton" role="list" aria-hidden="true">
+        {%- for i in (1..skeleton_count) -%}
+          <li class="featured-products__item">
+            {%- render 'card-product-featured', is_skeleton: true -%}
+          </li>
+        {%- endfor -%}
+      </ul>
+    {%- endif -%}
+
+    <ul
+      id="FeaturedProductsList-{{ section.id }}"
+      class="featured-products__list"
+      data-role="list"
+      role="list"
+      aria-label="{{ 'general.slider.name' | t }}"
+    >
+      {%- unless is_loading -%}
+        {%- comment -%}
+          Nothing configured at all (no source product, no fallback products):
+          nothing for JS to fetch either, so the onboarding state is final,
+          not a loading placeholder. Keeps the section visible in the editor
+          instead of collapsing to an empty row.
+        {%- endcomment -%}
+        {%- for i in (1..4) -%}
+          <li class="featured-products__item">
+            {%- render 'card-product-featured' -%}
+          </li>
+        {%- endfor -%}
+      {%- endunless -%}
+    </ul>
+
+    {%- if has_fallback_products -%}
+      {%- comment -%}
+        Lookup used only if the recommendations request comes back empty:
+        gives the JS the fallback product URLs to fetch from `{url}.js`, plus
+        each product's rating (that endpoint carries no metafields, so Liquid
+        is the only place that can supply it). Reads custom.rating /
+        custom.rating_count — see the matching comment in
+        card-product-featured.liquid.
+      {%- endcomment -%}
+      <ul data-role="fallback-meta" hidden>
+        {%- for fallback_product in fallback_products limit: fallback_limit -%}
+          {%- liquid
+            assign fp_rating = fallback_product.metafields.custom.rating.value
+            assign fp_has_rating = false
+            if fp_rating != blank and fp_rating.rating != blank and fp_rating.scale_max != blank
+              assign fp_has_rating = true
+            endif
+          -%}
+          <li
+            data-url="{{ fallback_product.url }}"
+            {%- if fp_has_rating %}
+            data-rating="{{ fp_rating.rating }}"
+            data-rating-max="{{ fp_rating.scale_max }}"
+            data-rating-count="{{ fallback_product.metafields.custom.rating_count.value | default: 0 }}"
+            {%- endif %}
+          ></li>
+        {%- endfor -%}
+      </ul>
+    {%- endif -%}
+
+    {%- if has_source_product -%}
+      {%- comment -%}
+        Site-wide product → rating lookup, keyed by numeric product ID: the
+        only way to give Recommendations-sourced cards a rating too, since
+        that endpoint's JSON never carries metafields (unlike Liquid, which
+        can read any product's). Rendered once per page load rather than
+        fetched client-side — no extra request, no app/API token needed.
+        Capped at `collections.all`'s 250-item limit, so on stores with a
+        larger catalog than that, ratings on some recommended products may
+        not show up here even when the product has one.
+      {%- endcomment -%}
+      <ul data-role="rating-lookup" hidden>
+        {%- for lookup_product in collections.all.products limit: 250 -%}
+          {%- liquid
+            assign lp_rating = lookup_product.metafields.custom.rating.value
+            assign lp_has_rating = false
+            if lp_rating != blank and lp_rating.rating != blank and lp_rating.scale_max != blank
+              assign lp_has_rating = true
+            endif
+          -%}
+          {%- if lp_has_rating -%}
+            <li
+              data-id="{{ lookup_product.id }}"
+              data-rating="{{ lp_rating.rating }}"
+              data-rating-max="{{ lp_rating.scale_max }}"
+              data-rating-count="{{ lookup_product.metafields.custom.rating_count.value | default: 0 }}"
+            ></li>
+          {%- endif -%}
+        {%- endfor -%}
+      </ul>
+    {%- endif -%}
+
+    <template data-role="card-template">
+      <li class="featured-products__item">
+        {%- render 'card-product-featured', is_template: true -%}
+      </li>
+    </template>
+
+    {%- if is_loading -%}
+      <noscript>
+        {%- comment -%}
+          Without JS neither fetch ever runs, so the list above stays empty:
+          render the merchant's fallback products directly here instead. The
+          recommendations API can't be called from Liquid, so a JS-less visit
+          always sees the fallback list rather than recommendations.
+        {%- endcomment -%}
+        {%- if has_fallback_products -%}
+          <ul class="featured-products__list">
+            {%- for fallback_product in fallback_products limit: fallback_limit -%}
+              <li class="featured-products__item">
+                {%- render 'card-product-featured',
+                  product: fallback_product,
+                  save_badge_style: section.settings.save_badge_style
+                -%}
+              </li>
+            {%- endfor -%}
+          </ul>
+        {%- endif -%}
+      </noscript>
+    {%- endif -%}
+  </featured-products>
 </div>
 
 {% schema %}
@@ -116,62 +234,45 @@
     {
       "type": "inline_richtext",
       "id": "heading",
-      "default": "Featured products",
-      "label": "Heading"
-    },
-    {
-      "type": "select",
-      "id": "heading_size",
-      "options": [
-        { "value": "h2", "label": "Small" },
-        { "value": "h1", "label": "Medium" },
-        { "value": "h0", "label": "Large" }
-      ],
-      "default": "h1",
-      "label": "Heading size"
+      "label": "Heading",
+      "default": "Featured products"
     },
     {
       "type": "richtext",
       "id": "description",
-      "label": "Description",
-      "default": "<p>Lorem ipsum odor amet, consectetuer adipiscing elit.</p>"
-    },
-    {
-      "type": "select",
-      "id": "color_scheme",
-      "options": [
-        { "value": "accent-1", "label": "Accent 1" },
-        { "value": "accent-2", "label": "Accent 2" },
-        { "value": "background-1", "label": "Background 1" },
-        { "value": "background-2", "label": "Background 2" },
-        { "value": "inverse", "label": "Inverse" }
-      ],
-      "default": "background-1",
-      "label": "Color scheme"
+      "label": "Description"
     },
     {
       "type": "header",
-      "content": "Recommendations"
+      "content": "Product recommendations"
+    },
+    {
+      "type": "paragraph",
+      "content": "Products are loaded from the Shopify Product Recommendations API. Leave the product empty on a product page to use the product being viewed."
+    },
+    {
+      "type": "product",
+      "id": "recommendations_product",
+      "label": "Base product"
     },
     {
       "type": "range",
       "id": "recommendations_limit",
-      "min": 4,
-      "max": 12,
-      "step": 1,
-      "default": 8,
       "label": "Maximum recommended products",
-      "info": "Fetched from the Shopify Product Recommendations API for the current product."
+      "min": 2,
+      "max": 10,
+      "step": 1,
+      "default": 8
     },
     {
       "type": "select",
       "id": "save_badge_style",
+      "label": "Sale badge",
       "options": [
         { "value": "amount", "label": "Amount saved (Save $20)" },
         { "value": "percentage", "label": "Percentage off (Save 20%)" }
       ],
-      "default": "amount",
-      "label": "Sale badge style"
+      "default": "amount"
     },
     {
       "type": "header",
@@ -179,22 +280,22 @@
     },
     {
       "type": "paragraph",
-      "content": "Shown when there are no recommendations for the current product, or when this section is placed on a page without a product (e.g. home page)."
+      "content": "Loaded only when the API returns no recommendations, when the request fails, or when there is no product to base recommendations on."
     },
     {
       "type": "product_list",
       "id": "fallback_products",
-      "label": "Fallback products",
+      "label": "Products",
       "limit": 12
     },
     {
       "type": "range",
       "id": "fallback_limit",
-      "min": 4,
+      "label": "Maximum fallback products shown",
+      "min": 2,
       "max": 12,
       "step": 1,
-      "default": 8,
-      "label": "Maximum fallback products shown"
+      "default": 8
     },
     {
       "type": "header",
@@ -203,21 +304,21 @@
     {
       "type": "range",
       "id": "padding_top",
+      "label": "Padding top",
       "min": 0,
       "max": 100,
       "step": 4,
       "unit": "px",
-      "label": "Padding top",
       "default": 36
     },
     {
       "type": "range",
       "id": "padding_bottom",
+      "label": "Padding bottom",
       "min": 0,
       "max": 100,
       "step": 4,
       "unit": "px",
-      "label": "Padding bottom",
       "default": 36
     }
   ],

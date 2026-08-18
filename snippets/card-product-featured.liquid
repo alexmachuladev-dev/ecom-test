@@ -1,186 +1,245 @@
 {% comment %}
-  Renders a single product card for the "Featured products" section.
+  Renders one product card for the "Featured products" section.
 
-  The same markup is used for every data source so the card design never
-  forks depending on where the product came from:
-    - Server-rendered fallback products (section.settings list) pass `product`.
-    - The Product Recommendations API result is rendered client-side by
-      `section-featured-products.js`, which clones the hidden `<template>`
-      produced by this snippet when `is_template: true` and fills it in.
-    - When there is no product and no template requested, an onboarding
-      placeholder card is rendered (theme editor empty state, mirrors Dawn's
-      `card-product` onboarding branch).
+  There is a single markup tree in this file, shared by every data source, so
+  the card design can never fork depending on where the product came from:
+
+  - `product:` renders server-side. Only two call sites still do this: the
+    theme editor onboarding card below, and the <noscript> fallback in
+    sections/featured-products.liquid (real fallback products, for the case
+    where no JS ever runs to fetch anything).
+  - Both real data sources — the Product Recommendations API and the
+    merchant's fallback product list — are fetched client-side by
+    section-featured-products.js, which clones the hidden <template> this
+    snippet produces with `is_template: true` and fills the `data-role` hooks
+    in. Blocks a product has no data for are removed from the clone before it
+    is inserted. Fallback products carry rating data (recommendations don't;
+    see the JS file), passed in separately since the Recommendations JSON
+    endpoint exposes no metafields at all.
+  - `is_skeleton: true` renders the same tree with no content, styled as
+    loading placeholders while a request is in flight.
+  - With no product and no mode requested, an onboarding card is rendered so
+    the section is not empty in the theme editor.
 
   Accepts:
   - product: {Object} Product Liquid object (optional)
-  - is_template: {Boolean} Renders an empty skeleton card with `data-role`
-    hooks meant to be cloned + populated by JS (optional)
+  - is_template: {Boolean} Render an empty card meant to be cloned by JS (optional)
+  - is_skeleton: {Boolean} Render a loading placeholder card (optional)
   - save_badge_style: {String} 'amount' or 'percentage'. Default: 'amount' (optional)
-  - section_id: {String} Id of the parent section, used to build unique ids (optional)
 
   Usage:
-  {% render 'card-product-featured', product: product, save_badge_style: section.settings.save_badge_style, section_id: section.id %}
+  {% render 'card-product-featured', product: product, save_badge_style: section.settings.save_badge_style %}
   {% render 'card-product-featured', is_template: true %}
+  {% render 'card-product-featured', is_skeleton: true %}
 {% endcomment %}
 
 {%- liquid
+  assign is_template = is_template | default: false
+  assign is_skeleton = is_skeleton | default: false
   assign save_badge_style = save_badge_style | default: 'amount'
--%}
 
-{%- if product and product != empty -%}
-  {%- liquid
+  comment
+    `product` is checked for blank below, but on a product page it is a
+    global Liquid object — the render tag isolates explicitly passed
+    parameters, but NOT globals, so `product` is still reachable here even
+    when this snippet is called as `is_skeleton: true` / `is_template: true`
+    with no `product` argument. Without this guard the skeleton/template
+    render would silently pick up the current page's product (wrong image,
+    price, description — real data leaking into what must stay empty).
+  endcomment
+  assign has_product = false
+  if is_skeleton == false and is_template == false and product != blank and product != empty
+    assign has_product = true
+  endif
+
+  comment
+    Normalise every data source into the same set of variables up front, so the
+    markup below stays a single tree with no per-source branches.
+  endcomment
+
+  assign card_url = ''
+  assign card_title = ''
+  assign card_image = blank
+  assign card_image_alt = ''
+  assign price_formatted = ''
+  assign compare_at_price_formatted = ''
+  assign on_sale = false
+  assign badge_text = ''
+  assign description_excerpt = ''
+  assign has_rating = false
+  assign rating_value = ''
+  assign rating_max = 5
+  assign rating_percent = 0
+  assign rating_count = 0
+
+  if has_product
     assign variant = product.selected_or_first_available_variant
+    assign card_url = product.url
+    assign card_title = product.title
+    assign card_image = product.featured_image
+    assign card_image_alt = card_image.alt | default: product.title
     assign price = variant.price
     assign compare_at_price = variant.compare_at_price
-    assign on_sale = false
+    assign price_formatted = price | money
+
     if compare_at_price > price
       assign on_sale = true
-      assign money_saved = compare_at_price | minus: price
-      assign money_saved_formatted = money_saved | money
-      assign discount_percentage = compare_at_price | minus: price | times: 100.0 | divided_by: compare_at_price | round
+      assign compare_at_price_formatted = compare_at_price | money
+      assign discount_amount = compare_at_price | minus: price
+      if save_badge_style == 'percentage'
+        assign discount_percentage = discount_amount | times: 100.0 | divided_by: compare_at_price | round
+        assign badge_text = 'featured_products.card.save_percentage' | t: percentage: discount_percentage
+      else
+        assign discount_amount_formatted = discount_amount | money
+        assign badge_text = 'featured_products.card.save_amount' | t: amount: discount_amount_formatted
+      endif
     endif
 
-    assign card_image = product.featured_image
-
+    comment
+      Description: first sentence only, ellipsis appended when it was cut short.
+      Rendered only when the product actually has a description.
+    endcomment
     assign plain_description = product.description | strip_html | strip_newlines | strip
-    assign description_excerpt = blank
     if plain_description != blank
-      assign description_excerpt = plain_description | split: '.' | first | strip
+      comment
+        Split on '. ' rather than '.' so decimals ("1.5 kg") don't cut the
+        sentence short. Kept in sync with getDescriptionExcerpt() in
+        src/js/section-featured-products.js.
+      endcomment
+      assign description_excerpt = plain_description | split: '. ' | first | strip
       if description_excerpt.size < plain_description.size
         assign description_excerpt = description_excerpt | append: '…'
       endif
     endif
 
-    assign rating = product.metafields.reviews.rating.value
-    assign rating_count = product.metafields.reviews.rating_count.value
-    assign has_rating = false
+    comment
+      Rating: Shopify's default product rating data model (the built-in
+      "Rating" metafield type: a value + a scale), read from a merchant-owned
+      metafield rather than the reserved reviews.* namespace. Rendered only
+      when the product actually has one.
+    endcomment
+    assign rating = product.metafields.custom.rating.value
     if rating != blank and rating.rating != blank and rating.scale_max != blank
       assign has_rating = true
-      assign rating_percent = rating.rating | times: 100 | divided_by: rating.scale_max
+      assign rating_value = rating.rating
+      assign rating_max = rating.scale_max
+      assign rating_percent = rating.rating | times: 100.0 | divided_by: rating.scale_max | round
+      assign rating_count = product.metafields.custom.rating_count.value | default: 0
     endif
-  -%}
-  <div class="card-product-featured">
-    <a
-      href="{{ product.url }}"
-      class="card-product-featured__media-link"
-      data-role="link"
-      aria-labelledby="CardProductFeaturedTitle-{{ section_id }}-{{ product.id }}"
-    >
-      <div class="card-product-featured__media">
-        {%- if on_sale -%}
-          <span class="card-product-featured__badge" data-role="badge">
-            {%- if save_badge_style == 'percentage' -%}
-              {{ 'featured_products.card.save_percentage' | t: percentage: discount_percentage }}
-            {%- else -%}
-              {{ 'featured_products.card.save_amount' | t: amount: money_saved_formatted }}
-            {%- endif -%}
-          </span>
-        {%- endif -%}
-        {%- if card_image -%}
-          <img
-            class="card-product-featured__image"
-            data-role="image"
-            srcset="
-              {{ card_image | image_url: width: 300 }} 300w,
-              {{ card_image | image_url: width: 450 }} 450w,
-              {{ card_image | image_url: width: 600 }} 600w,
-              {{ card_image | image_url: width: 900 }} 900w
-            "
-            src="{{ card_image | image_url: width: 600 }}"
-            sizes="(min-width: 990px) 25vw, (min-width: 750px) 45vw, 80vw"
-            alt="{{ card_image.alt | default: product.title | escape }}"
-            loading="lazy"
-            width="{{ card_image.width }}"
-            height="{{ card_image.height }}"
-          >
-        {%- else -%}
-          <div class="card-product-featured__image card-product-featured__image--placeholder" data-role="image" aria-hidden="true"></div>
-        {%- endif -%}
-      </div>
-    </a>
-    <div class="card-product-featured__content">
-      {%- if has_rating -%}
-        <div
-          class="card-product-featured__rating"
-          data-role="rating"
-          role="img"
-          aria-label="{{ 'accessibility.star_reviews_info' | t: rating_value: rating.rating, rating_max: rating.scale_max }}"
-        >
-          <span class="card-product-featured__stars" aria-hidden="true" style="--rating-percent: {{ rating_percent }}%">
-            <span class="card-product-featured__stars-track">★★★★★</span>
-            <span class="card-product-featured__stars-fill">★★★★★</span>
-          </span>
-          <span class="card-product-featured__rating-value" aria-hidden="true" data-role="rating-value">{{ rating.rating }}</span>
-          {%- if rating_count != blank -%}
-            <span class="card-product-featured__rating-count" aria-hidden="true">
-              ({{ rating_count }})
-              <span class="visually-hidden">{{ 'accessibility.total_reviews' | t }}</span>
-            </span>
-          {%- endif -%}
-        </div>
-      {%- endif -%}
-      <h3 class="card-product-featured__title" id="CardProductFeaturedTitle-{{ section_id }}-{{ product.id }}">
-        <a href="{{ product.url }}" class="card-product-featured__title-link" data-role="title-link">{{ product.title | escape }}</a>
-      </h3>
-      {%- if description_excerpt != blank -%}
-        <p class="card-product-featured__description" data-role="description">{{ description_excerpt }}</p>
-      {%- endif -%}
-      <div class="card-product-featured__price" data-role="price">
-        {%- if on_sale -%}
-          <s class="card-product-featured__price-compare" data-role="price-compare">{{ compare_at_price | money }}</s>
-        {%- endif -%}
-        <span class="card-product-featured__price-current" data-role="price-current">{{ price | money }}</span>
-      </div>
-    </div>
-  </div>
+  elsif is_template == false and is_skeleton == false
+    comment
+      Onboarding card: shown until the merchant picks fallback products.
+    endcomment
+    assign card_url = '#'
+    assign card_title = 'onboarding.product_title' | t
+    assign price_formatted = 1999 | money
+  endif
 
-{%- elsif is_template -%}
+  comment
+    Server-side an optional block is rendered only when there is data for it.
+    In template mode every block is rendered so JS has a hook to fill in or
+    remove; the skeleton renders the blocks whose height it needs to reserve —
+    not the badge, since a placeholder can't know about a discount.
+  endcomment
+  assign render_badge = on_sale
+  assign render_description = false
+  assign render_rating = has_rating
+  if description_excerpt != blank
+    assign render_description = true
+  endif
+  if is_template
+    assign render_badge = true
+    assign render_description = true
+    assign render_rating = true
+  endif
+  if is_skeleton
+    assign render_description = true
+    assign render_rating = true
+  endif
+
+  assign card_classes = 'card-product-featured'
+  if is_skeleton
+    assign card_classes = card_classes | append: ' card-product-featured--skeleton'
+  endif
+-%}
+
+<div class="{{ card_classes }}">
   {%- comment -%}
-    Skeleton used only as a client-side clone source (never shown itself, see
-    the <template> wrapper in sections/featured-products.liquid). Every
-    optional block is present but starts hidden so JS can either fill it in
-    and reveal it, or remove it outright when the recommended product has no
-    matching data — never left as an empty div relying on CSS alone.
+    An `<a>` without href is not a link: that keeps the template and skeleton
+    cards unclickable and out of the tab order without forking the markup.
   {%- endcomment -%}
-  <div class="card-product-featured">
-    <a href="#" class="card-product-featured__media-link" data-role="link">
-      <div class="card-product-featured__media">
-        <span class="card-product-featured__badge" data-role="badge" hidden></span>
-        <img class="card-product-featured__image" data-role="image" alt="" loading="lazy" width="600" height="600">
-      </div>
-    </a>
-    <div class="card-product-featured__content">
-      <div class="card-product-featured__rating" data-role="rating" role="img" hidden>
-        <span class="card-product-featured__stars" aria-hidden="true">
-          <span class="card-product-featured__stars-track">★★★★★</span>
-          <span class="card-product-featured__stars-fill">★★★★★</span>
-        </span>
-        <span class="card-product-featured__rating-value" aria-hidden="true" data-role="rating-value"></span>
-      </div>
-      <h3 class="card-product-featured__title">
-        <a href="#" class="card-product-featured__title-link" data-role="title-link"></a>
-      </h3>
-      <p class="card-product-featured__description" data-role="description" hidden></p>
-      <div class="card-product-featured__price" data-role="price">
-        <s class="card-product-featured__price-compare" data-role="price-compare" hidden></s>
-        <span class="card-product-featured__price-current" data-role="price-current"></span>
-      </div>
-    </div>
-  </div>
+  <a
+    class="card-product-featured__media"
+    {% if card_url != blank %}href="{{ card_url }}"{% endif %}
+    data-role="media-link"
+    tabindex="-1"
+    aria-hidden="true"
+  >
+    {%- if render_badge -%}
+      <span class="card-product-featured__badge" data-role="badge">{{ badge_text }}</span>
+    {%- endif -%}
 
-{%- else -%}
-  {%- comment -%} Onboarding placeholder shown only while merchant hasn't picked fallback products yet {%- endcomment -%}
-  <div class="card-product-featured card-product-featured--placeholder">
-    <div class="card-product-featured__media">
-      <div class="card-product-featured__image card-product-featured__image--placeholder" aria-hidden="true"></div>
-    </div>
-    <div class="card-product-featured__content">
-      <h3 class="card-product-featured__title">
-        <span class="card-product-featured__title-link">{{ 'onboarding.product_title' | t }}</span>
-      </h3>
-      <div class="card-product-featured__price">
-        <span class="card-product-featured__price-current">{{ 1999 | money }}</span>
+    {%- if card_image != blank -%}
+      <img
+        class="card-product-featured__image"
+        data-role="image"
+        src="{{ card_image | image_url: width: 600 }}"
+        srcset="
+          {{ card_image | image_url: width: 300 }} 300w,
+          {{ card_image | image_url: width: 450 }} 450w,
+          {{ card_image | image_url: width: 600 }} 600w,
+          {{ card_image | image_url: width: 900 }} 900w
+        "
+        sizes="(min-width: 1024px) 25vw, (min-width: 768px) 45vw, 75vw"
+        alt="{{ card_image_alt | escape }}"
+        width="{{ card_image.width }}"
+        height="{{ card_image.height }}"
+        loading="lazy"
+      >
+    {%- elsif is_template -%}
+      {%- comment -%} Inert inside <template>: JS sets src/srcset or removes it. {%- endcomment -%}
+      <img class="card-product-featured__image" data-role="image" alt="" width="600" height="600" loading="lazy">
+    {%- elsif is_skeleton == false -%}
+      {{ 'product-apparel-2' | placeholder_svg_tag: 'card-product-featured__image card-product-featured__image--placeholder' }}
+    {%- endif -%}
+  </a>
+
+  <div class="card-product-featured__info">
+    {%- if render_rating -%}
+      <div
+        class="card-product-featured__rating"
+        data-role="rating"
+        role="img"
+        aria-label="{{ 'accessibility.star_reviews_info' | t: rating_value: rating_value, rating_max: rating_max }}"
+      >
+        <span class="card-product-featured__stars" data-role="rating-stars" style="--fp-rating: {{ rating_percent }}%" aria-hidden="true">
+          <span class="card-product-featured__stars-track">★★★★★</span>
+          <span class="card-product-featured__stars-value">★★★★★</span>
+        </span>
+        <span class="card-product-featured__rating-number" data-role="rating-value" aria-hidden="true">{{ rating_value }}</span>
+        {%- if rating_count > 0 or is_template -%}
+          <span class="card-product-featured__rating-count" data-role="rating-count" aria-hidden="true">{% if rating_count > 0 %}({{ rating_count }}){% endif %}</span>
+        {%- endif -%}
       </div>
+    {%- endif -%}
+
+    <h3 class="card-product-featured__title">
+      <a
+        class="card-product-featured__title-link"
+        {% if card_url != blank %}href="{{ card_url }}"{% endif %}
+        data-role="title-link"
+      >{{ card_title | escape }}</a>
+    </h3>
+
+    {%- if render_description -%}
+      <p class="card-product-featured__description" data-role="description">{{ description_excerpt }}</p>
+    {%- endif -%}
+
+    <div class="card-product-featured__price">
+      {%- if on_sale or is_template -%}
+        <s class="card-product-featured__price-compare" data-role="price-compare">{{ compare_at_price_formatted }}</s>
+      {%- endif -%}
+      <span class="card-product-featured__price-current" data-role="price-current">{{ price_formatted }}</span>
     </div>
   </div>
-{%- endif -%}
+</div>
