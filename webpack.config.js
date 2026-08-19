@@ -7,6 +7,7 @@ const devMode = mode === 'development';
 const target = devMode ? 'web' : 'browserslist';
 const devtool = devMode ? 'source-map' : undefined;
 
+const assetsDir = path.resolve(__dirname, 'assets');
 const sectionsDir = path.resolve(__dirname, 'src/scss/sections');
 const jsDir = path.resolve(__dirname, 'src/js');
 
@@ -30,10 +31,6 @@ const jsEntries = fs.existsSync(jsDir)
         }, {})
     : {};
 
-// Entries are merged by basename so a section's .scss and .js (e.g.
-// section-featured-products.scss + section-featured-products.js) compile
-// into a matching pair of assets (section-featured-products.css/.js) instead
-// of one silently overwriting the other.
 const entry = {};
 
 Object.entries(sectionEntries).forEach(([name, filePath]) => {
@@ -44,6 +41,48 @@ Object.entries(jsEntries).forEach(([name, filePath]) => {
     entry[name] = entry[name] ? [...entry[name], filePath] : [filePath];
 });
 
+const BASE_SCSS_ENTRY_NAME = '_base-scss-build';
+const baseScssSourcePath = path.resolve(__dirname, 'src/scss/_base.scss');
+const baseCssOutputPath = path.resolve(assetsDir, 'base.css');
+const hasBaseScss = fs.existsSync(baseScssSourcePath);
+
+if (hasBaseScss) {
+    entry[BASE_SCSS_ENTRY_NAME] = [baseScssSourcePath];
+}
+
+const BASE_SCSS_MARKER =
+    '/* --- Auto-generated from src/scss/_base.scss by webpack. Edit that file, not this section. --- */';
+
+class AppendBaseScssPlugin {
+    apply(compiler) {
+        compiler.hooks.afterEmit.tapPromise('AppendBaseScssPlugin', async () => {
+            const generatedCssPath = path.resolve(assetsDir, `${BASE_SCSS_ENTRY_NAME}.css`);
+            if (!fs.existsSync(generatedCssPath)) return;
+
+            // The sourceMappingURL comment points at the .css.map deleted a
+            // few lines down (there is nowhere for it to live once merged
+            // into base.css) — stripped so it doesn't dangle.
+            const generatedCss = fs.readFileSync(generatedCssPath, 'utf8')
+                .replace(/\/\*# sourceMappingURL=.*?\*\/\s*$/, '')
+                .trim();
+            const existingBaseCss = fs.existsSync(baseCssOutputPath)
+                ? fs.readFileSync(baseCssOutputPath, 'utf8')
+                : '';
+
+            const markerIndex = existingBaseCss.indexOf(BASE_SCSS_MARKER);
+            const staticPart = (markerIndex === -1 ? existingBaseCss : existingBaseCss.slice(0, markerIndex)).replace(/\s*$/, '');
+
+            const combined = `${staticPart}\n\n${BASE_SCSS_MARKER}\n${generatedCss}\n`;
+            fs.writeFileSync(baseCssOutputPath, combined);
+
+            ['css', 'css.map', 'js', 'js.map'].forEach((ext) => {
+                const filePath = path.resolve(assetsDir, `${BASE_SCSS_ENTRY_NAME}.${ext}`);
+                if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+            });
+        });
+    }
+}
+
 module.exports = {
     mode,
     target,
@@ -52,7 +91,7 @@ module.exports = {
     entry,
 
     output: {
-        path: path.resolve(__dirname, 'assets'),
+        path: assetsDir,
         filename: '[name].js',
         clean: false,
     },
@@ -60,7 +99,8 @@ module.exports = {
     plugins: [
         new MiniCssExtractPlugin({
             filename: '[name].css',
-        })
+        }),
+        ...(hasBaseScss ? [new AppendBaseScssPlugin()] : []),
     ],
 
     module: {

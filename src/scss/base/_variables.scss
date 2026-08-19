@@ -3,32 +3,23 @@ $font-primary          : 'Inter', sans-serif;
 
 
 // colors
+$overlay-color         :  #F7F8FB;
 $color-black           :  #000;
+$color-dark            :  #333;
 $color-white           :  #FFF;
-$color-gray            :  #535353;
-$color-medium-gray     :  #9D9D9D;
-$color-light-gray      :  #DCDCDC;
-$color-red             :  #E41616;
+
+$color-gray            :  #A3A3A3;
 $text-color            :  $color-black;
-$outline-color         :  $color-light-gray;
 
-
-// blocks
-$mobile-gap            :  16px;
-$desktop-gap           :  80px;
-$max-content-width     :  1680px;
 
 // radius
 $small-radius          :  8px;
 $medium-radius         :  16px;
-$large-radius          :  32px;
 
 
 // transition
 $t-fast                : .15s;
 $t-normal              : .3s;
-$t-medium              : .5s;
-$t-large               : .7s;
 $cubic-bezier          : cubic-bezier(0.545, 0.045, 0.355, 1);
 
 
@@ -43,3 +34,7 @@ $screen-lg-max         : 1279px;
 $screen-lg-min         : 1280px;
 $screen-xl-min         : 1440px;
 $screen-xxl-min        : 1920px;
+
+
+//other
+$star                  : "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' viewBox='0 0 16 16'%3E%3Cpath fill='%23ffd91c' d='M1.557 6.891a.333.333 0 0 1 .187-.576l4.002-.474a.33.33 0 0 0 .264-.192l1.688-3.66a.333.333 0 0 1 .605 0l1.689 3.66a.33.33 0 0 0 .263.192l4.002.474a.333.333 0 0 1 .187.576l-2.959 2.737a.33.33 0 0 0-.1.31l.785 3.953a.334.334 0 0 1-.49.356l-3.517-1.97a.33.33 0 0 0-.325.001l-3.517 1.968a.334.334 0 0 1-.49-.355l.785-3.953a.33.33 0 0 0-.1-.31z'/%3E%3C/svg%3E";

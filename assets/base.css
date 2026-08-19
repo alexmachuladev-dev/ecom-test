@@ -3147,3 +3147,22 @@ details-disclosure > details {
     100% { transform: rotate(360deg) translateX(1em) rotate(-360deg) scale(1.2); }
   }
 }
+
+/* --- Auto-generated from src/scss/_base.scss by webpack. Edit that file, not this section. --- */
+/*!**************************************************************************************************************!*\
+  !*** css ./node_modules/css-loader/dist/cjs.js!./node_modules/sass-loader/dist/cjs.js!./src/scss/_base.scss ***!
+  \**************************************************************************************************************/
+.page-width {
+  padding: 0 2rem;
+}
+
+@keyframes fp-skeleton-pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/*# sourceMappingURL=_base-scss-build.css.map*/

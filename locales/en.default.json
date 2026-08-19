@@ -115,8 +115,7 @@
   },
   "featured_products": {
     "card": {
-      "save_amount": "Save {{ amount }}",
-      "save_percentage": "Save {{ percentage }}%"
+      "save_amount": "Save {{ amount }}"
     }
   },
   "products": {

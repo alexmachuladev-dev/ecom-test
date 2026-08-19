@@ -10,7 +10,9 @@
  *         the merchant's fallback product list from the Customizer, fetched
  *         one request per product from `{product.url}.js`.
  *   2. Drive the slider: native scroll-snap swiping on mobile, prev/next
- *      arrows on desktop.
+ *      arrows on desktop, plus mouse drag-to-scroll (bindDragScroll()) so the
+ *      list is still swipeable with a mouse when there's no touchscreen to
+ *      test the mobile layout with.
  *
  * Card markup is never written in this file. Every card is built by cloning
  * the <template> that snippets/card-product-featured.liquid emits, so both
@@ -36,12 +38,15 @@ const LOADING_CLASS = 'featured-products__slider--loading';
 const DESKTOP_COLUMNS = 4;
 
 /**
- * Formats an amount in cents using a `shop.money_format` string.
- * Supports the four placeholder tokens Shopify money formats can use.
+ * Formats an amount in cents using a `shop.money_format` string. Supports the
+ * four placeholder tokens Shopify money formats can use, and — matching the
+ * `money_without_trailing_zeros` filter used server-side in
+ * snippets/card-product-featured.liquid — drops the decimal part entirely
+ * when it's zero (`$150`, not `$150.00`; `$150.25` stays as-is).
  *
  * @param {number} cents Amount in the shop currency's minor unit.
  * @param {string} format `shop.money_format` value.
- * @returns {string} Formatted price, e.g. `$19.99`.
+ * @returns {string} Formatted price, e.g. `$19.99` or `$20`.
  */
 const formatMoney = function (cents, format) {
     const amount = Number(cents);
@@ -53,8 +58,9 @@ const formatMoney = function (cents, format) {
     const withDelimiters = function (precision, thousands, decimal) {
         const parts = (amount / 100).toFixed(precision).split('.');
         const units = parts[0].replace(/(\d)(?=(\d{3})+$)/g, `$1${thousands}`);
+        const hasFraction = parts[1] && Number(parts[1]) > 0;
 
-        return parts[1] ? `${units}${decimal}${parts[1]}` : units;
+        return hasFraction ? `${units}${decimal}${parts[1]}` : units;
     };
 
     const match = formatString.match(placeholder);
@@ -97,11 +103,14 @@ const getSizedImageUrl = function (url, width) {
 };
 
 /**
- * Reduces a product description to its first sentence, mirroring the Liquid
- * excerpt logic in snippets/card-product-featured.liquid.
+ * Strips a product description down to plain text. Truncation to a single
+ * line with an ellipsis is CSS-only (text-overflow: ellipsis on
+ * .card-product-featured__description, see the SCSS) — not done here, so the
+ * full text is returned as-is, mirroring the Liquid side in
+ * snippets/card-product-featured.liquid.
  *
  * @param {string} html Raw description HTML.
- * @returns {string} First sentence, with an ellipsis when it was cut short.
+ * @returns {string} Plain text, or '' if there's nothing to show.
  */
 const getDescriptionExcerpt = function (html) {
     if (typeof html !== 'string' || html === '') return '';
@@ -109,16 +118,7 @@ const getDescriptionExcerpt = function (html) {
     const holder = document.createElement('div');
     holder.innerHTML = html;
 
-    const text = (holder.textContent || '').replace(/\s+/g, ' ').trim();
-    if (text === '') return '';
-
-    // Split on '. ' rather than '.' so decimals ("1.5 kg") don't cut the
-    // sentence short. Kept in sync with the Liquid excerpt in
-    // snippets/card-product-featured.liquid.
-    const firstSentence = text.split('. ')[0].trim();
-    if (firstSentence === '') return '';
-
-    return firstSentence.length < text.length ? `${firstSentence}…` : firstSentence;
+    return (holder.textContent || '').replace(/\s+/g, ' ').trim();
 };
 
 /**
@@ -167,6 +167,7 @@ class FeaturedProducts extends HTMLElement {
 
         if (this.list) {
             this.list.addEventListener('scroll', this.onScroll, { passive: true });
+            this.bindDragScroll();
         }
 
         window.addEventListener('resize', this.onResize);
@@ -184,11 +185,87 @@ class FeaturedProducts extends HTMLElement {
     }
 
     disconnectedCallback() {
-        if (this.list) this.list.removeEventListener('scroll', this.onScroll);
+        if (this.list) {
+            this.list.removeEventListener('scroll', this.onScroll);
+            this.list.removeEventListener('pointerdown', this.onDragPointerDown);
+            this.list.removeEventListener('pointermove', this.onDragPointerMove);
+            this.list.removeEventListener('pointerup', this.onDragPointerEnd);
+            this.list.removeEventListener('pointercancel', this.onDragPointerEnd);
+            this.list.removeEventListener('click', this.onDragClick, true);
+        }
         if (this.prevButton) this.prevButton.removeEventListener('click', this.onPrevClick);
         if (this.nextButton) this.nextButton.removeEventListener('click', this.onNextClick);
 
         window.removeEventListener('resize', this.onResize);
+    }
+
+    /**
+     * Lets a mouse drag the list horizontally, the same way a finger swipes
+     * it on a touchscreen — useful whenever there's no touchscreen to test
+     * the mobile layout with, e.g. after resizing the browser down to mobile
+     * width. Gated to `pointerType === 'mouse'` so real touch/pen input is
+     * left entirely to the browser's native scroll-snap handling.
+     *
+     * @returns {void}
+     */
+    bindDragScroll() {
+        this.isDragging = false;
+        this.dragMoved = false;
+        this.dragStartX = 0;
+        this.dragStartScrollLeft = 0;
+
+        this.onDragPointerDown = (event) => {
+            if (event.pointerType !== 'mouse' || event.button !== 0) return;
+
+            this.isDragging = true;
+            this.dragMoved = false;
+            this.dragStartX = event.clientX;
+            this.dragStartScrollLeft = this.list.scrollLeft;
+
+            // Stops the browser's native image drag-ghost from kicking in
+            // when the pointer happens to go down on a card's <img>.
+            event.preventDefault();
+            this.list.setPointerCapture(event.pointerId);
+            this.list.classList.add('featured-products__list--dragging');
+        };
+
+        this.onDragPointerMove = (event) => {
+            if (!this.isDragging) return;
+
+            const delta = event.clientX - this.dragStartX;
+
+            // A couple of pixels of wobble on a plain click shouldn't count
+            // as a drag (see onDragClick below).
+            if (Math.abs(delta) > 3) this.dragMoved = true;
+
+            this.list.scrollLeft = this.dragStartScrollLeft - delta;
+        };
+
+        this.onDragPointerEnd = (event) => {
+            if (!this.isDragging) return;
+
+            this.isDragging = false;
+            this.list.classList.remove('featured-products__list--dragging');
+
+            if (this.list.hasPointerCapture(event.pointerId)) {
+                this.list.releasePointerCapture(event.pointerId);
+            }
+        };
+
+        // A drag ends with a click event on whatever the pointer is over —
+        // without this, dragging across a card would also follow its link.
+        this.onDragClick = (event) => {
+            if (this.dragMoved) {
+                event.preventDefault();
+                event.stopPropagation();
+            }
+        };
+
+        this.list.addEventListener('pointerdown', this.onDragPointerDown);
+        this.list.addEventListener('pointermove', this.onDragPointerMove);
+        this.list.addEventListener('pointerup', this.onDragPointerEnd);
+        this.list.addEventListener('pointercancel', this.onDragPointerEnd);
+        this.list.addEventListener('click', this.onDragClick, true);
     }
 
     /**
@@ -564,19 +641,14 @@ class FeaturedProducts extends HTMLElement {
 
     /**
      * Builds the sale badge label from the localized string passed by Liquid.
+     * Always the amount-saved style — there's no percentage-off variant.
      *
      * @param {number} price Current price in cents.
      * @param {number} compareAtPrice Compare-at price in cents.
      * @param {string} moneyFormat `shop.money_format` value.
-     * @returns {string} Badge text, e.g. `Save $20` or `Save 20%`.
+     * @returns {string} Badge text, e.g. `Save $20`.
      */
     getBadgeText(price, compareAtPrice, moneyFormat) {
-        if (this.dataset.saveBadgeStyle === 'percentage') {
-            const percentage = Math.round(((compareAtPrice - price) / compareAtPrice) * 100);
-
-            return (this.dataset.savePercentageLabel || 'Save [[percentage]]%').replace('[[percentage]]', String(percentage));
-        }
-
         return (this.dataset.saveAmountLabel || 'Save [[amount]]').replace(
             '[[amount]]',
             formatMoney(compareAtPrice - price, moneyFormat)

@@ -25,10 +25,9 @@
   - product: {Object} Product Liquid object (optional)
   - is_template: {Boolean} Render an empty card meant to be cloned by JS (optional)
   - is_skeleton: {Boolean} Render a loading placeholder card (optional)
-  - save_badge_style: {String} 'amount' or 'percentage'. Default: 'amount' (optional)
 
   Usage:
-  {% render 'card-product-featured', product: product, save_badge_style: section.settings.save_badge_style %}
+  {% render 'card-product-featured', product: product %}
   {% render 'card-product-featured', is_template: true %}
   {% render 'card-product-featured', is_skeleton: true %}
 {% endcomment %}
@@ -36,7 +35,6 @@
 {%- liquid
   assign is_template = is_template | default: false
   assign is_skeleton = is_skeleton | default: false
-  assign save_badge_style = save_badge_style | default: 'amount'
 
   comment
     `product` is checked for blank below, but on a product page it is a
@@ -70,7 +68,6 @@
   assign rating_value = ''
   assign rating_max = 5
   assign rating_percent = 0
-  assign rating_count = 0
 
   if has_product
     assign variant = product.selected_or_first_available_variant
@@ -80,37 +77,24 @@
     assign card_image_alt = card_image.alt | default: product.title
     assign price = variant.price
     assign compare_at_price = variant.compare_at_price
-    assign price_formatted = price | money
+    assign price_formatted = price | money_without_trailing_zeros
 
     if compare_at_price > price
       assign on_sale = true
-      assign compare_at_price_formatted = compare_at_price | money
+      assign compare_at_price_formatted = compare_at_price | money_without_trailing_zeros
       assign discount_amount = compare_at_price | minus: price
-      if save_badge_style == 'percentage'
-        assign discount_percentage = discount_amount | times: 100.0 | divided_by: compare_at_price | round
-        assign badge_text = 'featured_products.card.save_percentage' | t: percentage: discount_percentage
-      else
-        assign discount_amount_formatted = discount_amount | money
-        assign badge_text = 'featured_products.card.save_amount' | t: amount: discount_amount_formatted
-      endif
+      assign discount_amount_formatted = discount_amount | money_without_trailing_zeros
+      assign badge_text = 'featured_products.card.save_amount' | t: amount: discount_amount_formatted
     endif
 
     comment
-      Description: first sentence only, ellipsis appended when it was cut short.
-      Rendered only when the product actually has a description.
+      Description: rendered only when the product actually has one. Truncation
+      to a single line with an ellipsis is CSS-only (text-overflow: ellipsis
+      on .card-product-featured__description, see the SCSS) — not done here,
+      so the full plain-text description is passed through as-is.
     endcomment
     assign plain_description = product.description | strip_html | strip_newlines | strip
-    if plain_description != blank
-      comment
-        Split on '. ' rather than '.' so decimals ("1.5 kg") don't cut the
-        sentence short. Kept in sync with getDescriptionExcerpt() in
-        src/js/section-featured-products.js.
-      endcomment
-      assign description_excerpt = plain_description | split: '. ' | first | strip
-      if description_excerpt.size < plain_description.size
-        assign description_excerpt = description_excerpt | append: '…'
-      endif
-    endif
+    assign description_excerpt = plain_description
 
     comment
       Rating: Shopify's default product rating data model (the built-in
@@ -124,7 +108,6 @@
       assign rating_value = rating.rating
       assign rating_max = rating.scale_max
       assign rating_percent = rating.rating | times: 100.0 | divided_by: rating.scale_max | round
-      assign rating_count = product.metafields.custom.rating_count.value | default: 0
     endif
   elsif is_template == false and is_skeleton == false
     comment
@@ -132,7 +115,7 @@
     endcomment
     assign card_url = '#'
     assign card_title = 'onboarding.product_title' | t
-    assign price_formatted = 1999 | money
+    assign price_formatted = 1999 | money_without_trailing_zeros
   endif
 
   comment
@@ -212,14 +195,8 @@
         role="img"
         aria-label="{{ 'accessibility.star_reviews_info' | t: rating_value: rating_value, rating_max: rating_max }}"
       >
-        <span class="card-product-featured__stars" data-role="rating-stars" style="--fp-rating: {{ rating_percent }}%" aria-hidden="true">
-          <span class="card-product-featured__stars-track">★★★★★</span>
-          <span class="card-product-featured__stars-value">★★★★★</span>
-        </span>
+        <span class="card-product-featured__stars" data-role="rating-stars" style="--fp-rating: {{ rating_percent }}%" aria-hidden="true"></span>
         <span class="card-product-featured__rating-number" data-role="rating-value" aria-hidden="true">{{ rating_value }}</span>
-        {%- if rating_count > 0 or is_template -%}
-          <span class="card-product-featured__rating-count" data-role="rating-count" aria-hidden="true">{% if rating_count > 0 %}({{ rating_count }}){% endif %}</span>
-        {%- endif -%}
       </div>
     {%- endif -%}
 

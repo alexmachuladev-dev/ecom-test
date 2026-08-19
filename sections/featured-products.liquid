@@ -91,10 +91,8 @@
     data-product-id="{{ source_product.id }}"
     data-recommendations-url="{{ routes.product_recommendations_url }}"
     data-recommendations-limit="{{ section.settings.recommendations_limit }}"
-    data-save-badge-style="{{ section.settings.save_badge_style }}"
     data-money-format="{{ shop.money_format | escape }}"
     data-save-amount-label="{{ 'featured_products.card.save_amount' | t: amount: '[[amount]]' | escape }}"
-    data-save-percentage-label="{{ 'featured_products.card.save_percentage' | t: percentage: '[[percentage]]' | escape }}"
     data-rating-label="{{ 'accessibility.star_reviews_info' | t: rating_value: '[[rating]]', rating_max: '[[max]]' | escape }}"
   >
     {%- if is_loading -%}
@@ -135,7 +133,6 @@
         gives the JS the fallback product URLs to fetch from `{url}.js`, plus
         each product's rating (that endpoint carries no metafields, so Liquid
         is the only place that can supply it). Reads custom.rating /
-        custom.rating_count — see the matching comment in
         card-product-featured.liquid.
       {%- endcomment -%}
       <ul data-role="fallback-meta" hidden>
@@ -152,7 +149,6 @@
             {%- if fp_has_rating %}
             data-rating="{{ fp_rating.rating }}"
             data-rating-max="{{ fp_rating.scale_max }}"
-            data-rating-count="{{ fallback_product.metafields.custom.rating_count.value | default: 0 }}"
             {%- endif %}
           ></li>
         {%- endfor -%}
@@ -209,10 +205,7 @@
           <ul class="featured-products__list">
             {%- for fallback_product in fallback_products limit: fallback_limit -%}
               <li class="featured-products__item">
-                {%- render 'card-product-featured',
-                  product: fallback_product,
-                  save_badge_style: section.settings.save_badge_style
-                -%}
+                {%- render 'card-product-featured', product: fallback_product -%}
               </li>
             {%- endfor -%}
           </ul>
@@ -263,16 +256,6 @@
       "max": 10,
       "step": 1,
       "default": 8
-    },
-    {
-      "type": "select",
-      "id": "save_badge_style",
-      "label": "Sale badge",
-      "options": [
-        { "value": "amount", "label": "Amount saved (Save $20)" },
-        { "value": "percentage", "label": "Percentage off (Save 20%)" }
-      ],
-      "default": "amount"
     },
     {
       "type": "header",
